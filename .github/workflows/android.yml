@@ -4,8 +4,14 @@ on:
   push:
     branches:
       - main
+      - feat/**
+    tags:
+      - 'v*'
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -24,7 +30,7 @@ jobs:
           distribution: 'temurin'
 
       - name: Write key
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         run: |
           if [ ! -z "${{ secrets.SIGNING_KEY }}" ]; then
           echo storePassword='${{ secrets.KEY_STORE_PASSWORD }}' >> local.properties
@@ -52,3 +58,34 @@ jobs:
         with:
           path: HyperFCMLive/build/outputs/apk/debug/*.apk
           archive: false
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          NOTES="$(cat <<'EOF'
+          Continuation of [Howard20181/HyperOS_FCM_Live](https://github.com/Howard20181/HyperOS_FCM_Live) with full HyperOS 4 / Android 17 support.
+
+          ### Highlights (v1.5.0)
+          - Fixed PowerKeeper `4.2.00` hooks (`GmsObserver.updateFrameworkGmsNetStatus`, optional legacy `NetdExecutor.initGmsChain` / `GmsObserver` methods).
+          - Fixed `ListAppsManager` static `SYSTEM_BLACK_LIST` / `USE_DATA_WHITE_LIST` (plus immediate mutation for hot reload).
+          - Blocked HyperOS 4 screen-off GMS freeze paths (`GreezeManagerService.triggerGMSLimitAction()` 0-arg, `updateGmsNetStatus(boolean)`, constructor defaults, `AurogonImmobulusMode.triggerQuickFreezeAction`, `removeAurogonAllowList`).
+          - Expanded screen-off `isAllowBroadcast` allowlist for GMS (`com.google.android.gms.gcm.*`, `com.google.android.intent.action.GCM*`, `android.net.conn.CONNECTIVITY_CHANGE`).
+          - Scoped `DomesticPolicyManager.deferBroadcast` bypass to FCM/GCM actions only; kept optional `InternationalPolicyManager.isPushApp` hook for Global ROMs.
+          - Hooked `ProcessManagerService#isForceStopEnable` (with `ProcessCleanerBase` fallback) to prevent force-stopping FCM-capable apps, and returned a mutable copy in `ProcessPolicy.getWhiteList`.
+          - Increased `PowerExemptionManager` temporary allowlist duration on FCM receive from `2s` to `20s`.
+          - Pure Java (no Kotlin / `sun.misc.Unsafe`), unique LSPosed API 102 hook IDs (`toGenericString()`), and hot-reload state fix.
+
+          ### Verified on
+          - Redmi `zorn` (`24117RK2CC`), HyperOS `OS4.0.5.0.XOKCNXM` (CN), Android 17 (SDK 37), PowerKeeper `4.2.00`, LSPosed `v2.2.2` (API 102).
+          - 16/16 `system_server` hooks + 2/2 PowerKeeper hooks active with 0 errors/warnings; GMS user 0 & Dual App user 999 stayed `frozen=0s` (`rate=0.00`) over 20.5 minutes.
+          EOF
+          )"
+          gh release create "$TAG" \
+            HyperFCMLive/build/outputs/apk/release/*.apk \
+            HyperFCMLive/build/outputs/apk/debug/*.apk \
+            --title "HyperOS FCM Live $TAG" \
+            --notes "$NOTES" \
+            --latest

@@ -1,1 +1,1 @@
-去除澎湃系统对谷歌推送连接相关广播的限制。启用模块后，系统耗电可能会增加。
+Continued fork of Howard20181/HyperOS_FCM_Live with HyperOS 4 (Android 17) & PowerKeeper 4.2.00 FCM fixes. May slightly increase power consumption.
